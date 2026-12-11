@@ -1,0 +1,77 @@
+{
+  "name": "windowser",
+  "productName": "Windowser",
+  "version": "1.0.0",
+  "description": "Windows 桌面应用测试工作台",
+  "author": "Windowser",
+  "license": "MIT",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "npm run build && electron .",
+    "typecheck": "tsc --noEmit",
+    "build:exe-xray": "node scripts/exe-xray/build.mjs",
+    "pack": "npm run build && npm run build:exe-xray && electron-builder --win nsis --x64 --publish never"
+  },
+  "dependencies": {
+    "@midscene/core": "1.19.2",
+    "docx": "9.16.2",
+    "lucide-react": "1.80.0",
+    "mammoth": "1.11.0",
+    "minio": "8.0.7",
+    "pdfjs-dist": "6.5.438",
+    "pg": "8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "sharp": "0.35.5",
+    "yaml": "2.8.2",
+    "zod": "3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0",
+    "esbuild": "^0.27.0",
+    "typescript": "^5.9.0"
+  },
+  "build": {
+    "appId": "cn.windowser.teststudio",
+    "compression": "store",
+    "electronDist": "node_modules/electron/dist",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      "scripts/windows",
+      "scripts/lm-studio",
+      "scripts/code-scan-runtime",
+      "database",
+      "prompts",
+      "docker-compose.yml",
+      "docker-compose.minio.yml",
+      { "from": ".electron-cache/exe-xray/bundle", "to": "tools/exe-xray" }
+    ],
+    "asarUnpack": [
+      "**/*.node",
+      "**/pdfjs-dist/**"
+    ],
+    "nsis": {
+      "artifactName": "Windowser-${version}-Setup-x64.${ext}",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "win": {
+      "signAndEditExecutable": false,
+      "target": [
+        "nsis"
+      ]
+    }
+  }
+}

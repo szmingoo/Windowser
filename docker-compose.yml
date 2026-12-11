@@ -1,0 +1,31 @@
+name: windowser
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: windowser-postgres
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:15433:5432"
+    environment:
+      POSTGRES_DB: windowser
+      POSTGRES_USER: windowser
+      POSTGRES_PASSWORD: ${APPAUTO_DB_PASSWORD:?Deploy PostgreSQL from Windowser project settings}
+    volumes:
+      - windowser-postgres-data:/var/lib/postgresql/data
+      - type: bind
+        source: ./database/init.sql
+        target: /docker-entrypoint-initdb.d/001-windowser.sql
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U windowser -d windowser"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+volumes:
+  windowser-postgres-data:
+    name: ${APPAUTO_DB_VOLUME:-windowser-postgres16-data}
+    external: ${APPAUTO_DB_VOLUME_EXTERNAL:-false}
+
+
