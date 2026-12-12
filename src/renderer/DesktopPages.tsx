@@ -61,6 +61,9 @@ export function JobsPage({ notice, target, onTarget, mode }: TargetProps & { mod
   const [sequenceLength, setSequenceLength] = useState(50);
   const [testarPath, setTestarPath] = useState<string>();
   const [scripts, setScripts] = useState<ScriptInfo[]>([]);
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [successControl, setSuccessControl] = useState('');
   const { busy, run } = useActions(notice);
   useEffect(() => {
     if (mode !== 'performance') void run(async () => {
@@ -70,14 +73,19 @@ export function JobsPage({ notice, target, onTarget, mode }: TargetProps & { mod
   }, [mode]);
   const useTestar = mode === 'exploration' || (mode === 'stability' && engine === 'testar');
   const useScript = mode === 'stability' && engine === 'script';
+  const useLogin = mode === 'exploration' && Boolean(username.trim() && password);
+  const incompleteLogin = mode === 'exploration' && Boolean(username.trim()) !== Boolean(password);
   const [title, description] = descriptions[mode];
   return <>
     <Heading title={title} description={description}/>
     <section className="config-card visual-form"><form onSubmit={event => {
       event.preventDefault();
+      if (incompleteLogin) return;
       if (target) void run(async () => {
         await api.desktopStartJob({ mode, target, seconds, script: useScript ? script : undefined, repeats,
-          engine: useTestar ? 'testar' : useScript ? 'script' : undefined, sequenceLength: useTestar ? sequenceLength : undefined });
+          engine: useTestar ? 'testar' : useScript ? 'script' : undefined, sequenceLength: useTestar ? sequenceLength : undefined,
+          login: useLogin ? { username, password, successControl: successControl.trim() || undefined } : undefined });
+        if (useLogin) setPassword('');
         notice(title + '已启动。');
       });
     }}>
@@ -92,9 +100,22 @@ export function JobsPage({ notice, target, onTarget, mode }: TargetProps & { mod
         {useTestar && <label className="field">每轮最多动作数<input type="number" required min={1} max={1000}
           value={Number.isFinite(sequenceLength) ? sequenceLength : ''} onChange={event => setSequenceLength(event.target.valueAsNumber)}/></label>}
       </div>
+      {mode === 'exploration' && <div className="exploration-login">
+        <div className="exploration-login-head"><strong>探索前登录</strong><p>填写账号和密码会先登录目标应用。两项留空可直接探索。</p></div>
+        <div className="windows-form-grid windows-spaced">
+          <label className="field">账号<input type="text" autoComplete="off" maxLength={256} value={username} onChange={event => setUsername(event.target.value)}/></label>
+          <label className="field">密码<input type="password" autoComplete="new-password" maxLength={512} value={password} onChange={event => setPassword(event.target.value)}/></label>
+        </div>
+        {incompleteLogin && <p className="error-banner">请同时填写账号和密码。</p>}
+        {useLogin && <details>
+          <summary>登录成功控件（可选）</summary>
+          <label className="field windows-spaced">控件名称或 Automation ID<input type="text" maxLength={200}
+            value={successControl} onChange={event => setSuccessControl(event.target.value)} placeholder="例如登录后出现的首页控件"/></label>
+        </details>}
+      </div>}
       {useTestar && <ToolPath tool="testar" label="TESTAR 启动脚本" value={testarPath} disabled={busy}
         onChange={tool => void run(async () => { const next = await api.desktopChooseTool(tool); if (next) setTestarPath(next.testar); })}/>}
-      <footer><button className="button primary" type="submit" disabled={!target || busy || (useTestar && !testarPath) || (useScript && !script)}><Play size={15}/>开始{title}</button></footer>
+      <footer><button className="button primary" type="submit" disabled={!target || busy || incompleteLogin || (useTestar && !testarPath) || (useScript && !script)}><Play size={15}/>开始{title}</button></footer>
       </fieldset>
     </form></section>
     <JobHistory mode={mode} notice={notice}/>

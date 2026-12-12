@@ -8,7 +8,7 @@ Windowser 是面向 Windows 10/11 x64 的桌面测试平台，基于 Electron、
 | --- | --- |
 | 测试用例 | 导入 TXT、Markdown、DOCX、文字 PDF，使用文本模型从需求生成用例。支持新增、编辑、搜索、分页、JSON 导入、JSON 与 Markdown 导出。可执行单条或勾选的用例。Midscene 多模态执行自然语言步骤并判断预期，可查看进度、截图和 Midscene 原生 HTML 报告。 |
 | 录制回放 | 在客户区预览中记录点击、长按、拖动、滚动、文本输入、控件断言和等待，可查看窗口截图与控件的 Automation ID。可编辑、更名、导入、导出或回放 YAML，支持 MinIO 备份和重试。 |
-| 探索测试 | 调用 TESTAR desktop_generic 协议探索选定窗口，保留 TESTAR 原始报告、进程采样和应用程序事件。 |
+| 探索测试 | 可填写账号密码先登录选定应用，再调用 TESTAR desktop_generic 协议探索。留空可直接探索，运行会保留 TESTAR 原始报告、进程采样和应用程序事件。 |
 | 稳定性测试 | 支持 TESTAR 探索与循环录制脚本回放，可设置时长和轮数。报告保留无响应、应用退出、Windows 应用程序事件、截图及性能采样。 |
 | 性能监控 | 采集所选窗口进程的 CPU、工作集、私有内存、线程和句柄，显示曲线并导出 HTML。CPU 按逻辑处理器数量归一化。 |
 | 页面对比 | 选择测试用例和已安装应用窗口，用例通过后将结束时的窗口客户区截图与 Figma 画板比较。支持差异率、SSIM、差异热力图、Windows 控件匹配、可选多模态分析和离线 HTML 报告。 |
@@ -30,7 +30,9 @@ node node_modules/electron/install.js
 npm start
 ```
 
-使用 `npm run typecheck` 检查类型，使用 `npm run build` 构建。使用 `npm run pack` 生成 NSIS 安装包，输出目录为 `release/`。本机 PostgreSQL、MinIO 和扫描服务的自动部署需要运行中的 Docker Desktop Linux 容器引擎。已有的服务可从对应配置页面连接。使用 PostgreSQL 时请为 Windowser 选择独立的工作空间数据库，项目自带 `database/init.sql`。
+使用 `npm run typecheck` 检查类型，使用 `npm run build` 构建。`npm run pack` 会先递增补丁版本，写入 `package.json` 和 `package-lock.json`，再生成带版本号的 NSIS 安装包。默认输出目录为 `release/`。
+
+本机 PostgreSQL、MinIO 和扫描服务的自动部署需要运行中的 Docker Desktop Linux 容器引擎。已有的服务可从对应配置页面连接。使用 PostgreSQL 时请为 Windowser 选择独立的工作空间数据库，项目自带 `database/init.sql`。
 
 ## 快速开始
 
@@ -39,6 +41,14 @@ npm start
 3. 在「录制回放」直接操作窗口预览。结束录制后命名并保存脚本，或把现有 YAML 导入工作区。需要循环回放时，在「稳定性测试」选择该脚本。
 4. 在「项目设置 → Figma 连接配置」保存具备 `file_content:read` 权限且能访问目标文件的个人访问令牌。打开应用，在「页面对比」填入带 `node-id` 的画板链接，选择能将窗口导航到目标页面的测试用例和应用窗口。用例失败时保留可用的截图和错误详情。对比历史与报告会显示所用的测试用例。勾选多模态分析会将设计图和窗口截图发送给已配置的模型端点。
 5. 使用代码扫描时，先在「GitLab 配置」「扫描服务配置」和「模型配置」中完成连接。进入三个扫描页面之一选择 GitLab 合并请求、分支或提交目标，启动异步任务并下载 Word 报告。
+
+## 探索前登录
+
+打开被测应用的登录页，在「探索测试」选择该窗口。填写测试账号和密码后点击「开始探索测试」。Windowser 使用 Windows UI Automation 识别账号框、密码框和登录按钮。两项留空时，TESTAR 直接探索当前窗口。
+
+默认在登录表单消失后开始探索。也可以在「登录成功控件」填写首页控件的完整名称或 Automation ID，让 Windowser 等到该控件出现。超时或登录表单未通过时，可在运行记录查看失败原因。需要人工完成验证码或多因素认证的应用，可先手动登录，再留空直接探索。
+
+账号和密码通过标准输入传给本机 Windows 驱动。运行记录只记录登录阶段与结果，成功确认后的应用画面才进入探索证据。
 
 ## 本地安装升级
 

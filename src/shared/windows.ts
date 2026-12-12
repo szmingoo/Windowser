@@ -19,9 +19,12 @@ export interface ScriptInfo { id: string; name: string; updated: string; uploade
 export interface Sample { time: number; cpuPercent: number | null; workingSet: number; privateBytes: number; handles: number; threads: number; responding: boolean }
 export interface DesktopEvent { id: number; time: string; message: string }
 export type JobMode = 'performance' | 'stability' | 'exploration' | 'replay';
+export interface ExplorationLogin {
+  username: string; password: string; successControl?: string;
+}
 export interface DesktopJobInput {
   mode: JobMode; target: DesktopWindow; seconds: number; engine?: 'testar' | 'script';
-  script?: string; repeats?: number; sequenceLength?: number;
+  script?: string; repeats?: number; sequenceLength?: number; login?: ExplorationLogin;
 }
 export interface DesktopJob {
   id: string; mode: JobMode; title: string; started: string; ended?: string;

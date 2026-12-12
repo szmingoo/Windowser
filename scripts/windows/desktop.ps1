@@ -2,7 +2,7 @@
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 $q = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($Request)) | ConvertFrom-Json
-if ($q.op -in @('windows','inspect','capture','action')) {
+if ($q.op -in @('windows','inspect','capture','action','explorationLogin','explorationLoginReady')) {
 Add-Type -AssemblyName System.Drawing,UIAutomationClient,UIAutomationTypes,WindowsBase
 $refs = @('System.dll','System.Core.dll')
 $refs += [Drawing.Bitmap].Assembly.Location
@@ -153,6 +153,13 @@ $result = switch ($q.op) {
   'uninstallAudit' { UninstallAudit }
   'windows' { @([WindowserDesktop]::Windows()) }
   'inspect' { [WindowserDesktop]::Inspect([long]$q.handle,[int]$q.pid,[string]$q.started,[bool]$q.focus) }
+  'explorationLogin' {
+    [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
+    $login = [Console]::In.ReadToEnd() | ConvertFrom-Json
+    [WindowserDesktop]::ExplorationLogin([long]$q.handle,[int]$q.pid,[string]$q.started,[string]$login.username,[string]$login.password)
+    $true
+  }
+  'explorationLoginReady' { [WindowserDesktop]::ExplorationLoginReady([long]$q.handle,[int]$q.pid,[string]$q.started,[string]$q.successControl) }
   'capture' { [WindowserDesktop]::Capture([long]$q.handle,[int]$q.pid,[string]$q.started,[string]$q.file) }
   'action' { [WindowserDesktop]::Action([long]$q.handle,[int]$q.pid,[string]$q.started,[string]$q.kind,[string]$q.text,[string]$q.selector,[double]$q.x,[double]$q.y,[double]$q.toX,[double]$q.toY,[int]$q.delta); $true }
   'signature' { Signature }

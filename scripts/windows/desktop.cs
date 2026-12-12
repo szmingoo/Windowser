@@ -237,6 +237,147 @@ public static class WindowserDesktop {
         Thread.Sleep(120);
     }
 
+    private static bool IsNativeEdit(IntPtr root, IntPtr control) {
+        var className = new StringBuilder(128);
+        return control != IntPtr.Zero && IsChild(root, control) && GetClassName(control, className, className.Capacity) != 0 &&
+            (String.Equals(className.ToString(), "Edit", StringComparison.OrdinalIgnoreCase) ||
+             className.ToString().StartsWith("WindowsForms10.EDIT.", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static void WriteEdit(IntPtr root, AutomationElement edit, string text, bool password) {
+        object valuePattern;
+        if (edit.TryGetCurrentPattern(ValuePattern.Pattern, out valuePattern)) {
+            var editor = (ValuePattern)valuePattern;
+            if (editor.Current.IsReadOnly) throw new InvalidOperationException("目标输入框为只读。");
+            try { editor.SetValue(text); return; }
+            catch (InvalidOperationException) { /* Try a standard Win32 edit control below. */ }
+            catch (UnauthorizedAccessException) { if (!password) throw; }
+        }
+        var control = new IntPtr(edit.Current.NativeWindowHandle);
+        if (!IsNativeEdit(root, control))
+            throw new InvalidOperationException("该输入框不支持可写的 Windows 文本操作。");
+        var style = GetWindowLongW(control, -16);
+        if ((style & 0x0800) != 0 || ((style & 0x0020) != 0) != password)
+            throw new InvalidOperationException("该输入框不支持可写的 Windows 文本操作。");
+        IntPtr result;
+        if (SendEditText(control, 0x000C, IntPtr.Zero, text, 2, 1200, out result) == IntPtr.Zero || result == IntPtr.Zero)
+            throw new InvalidOperationException("该输入框拒绝设置文本。");
+    }
+
+    private static void InvokeButton(IntPtr root, AutomationElement button) {
+        try { ((InvokePattern)button.GetCurrentPattern(InvokePattern.Pattern)).Invoke(); }
+        catch (InvalidOperationException) {
+            if (!ClickNativeButton(root, new IntPtr(button.Current.NativeWindowHandle))) throw;
+        }
+    }
+
+    private static List<AutomationElement> VisibleLoginControls(IntPtr root, int pid) {
+        var result = new List<AutomationElement>();
+        foreach (var element in Elements(root)) {
+            try {
+                var p = element.Current;
+                if (p.ProcessId == pid && !p.IsOffscreen && !p.BoundingRectangle.IsEmpty) result.Add(element);
+            } catch (ElementNotAvailableException) {}
+        }
+        return result;
+    }
+
+    private static string LoginKey(string value) {
+        return System.Text.RegularExpressions.Regex.Replace(value ?? "", @"[^\p{L}\p{N}]", "").ToLowerInvariant();
+    }
+
+    private static bool HasLoginName(AutomationElement.AutomationElementInformation p, string[] names) {
+        var name = LoginKey(p.Name);
+        var id = LoginKey(p.AutomationId);
+        return Array.Exists(names, item => name == item || id == item || id == "btn" + item || id == "txt" + item ||
+            id == item + "button" || id == item + "textbox" || id == item + "input");
+    }
+
+    private static readonly string[] LoginActions = { "登录", "登入", "登陆", "立即登录", "登入帳號", "login", "logon", "signin" };
+    private static readonly string[] LoginAccounts = { "账号", "帐号", "账户", "用户名", "邮箱", "电子邮箱", "手机号", "帳號", "使用者名稱",
+        "account", "accountname", "username", "userid", "user", "email", "emailaddress", "loginname", "identifier" };
+    private static readonly string[] LoginChallenges = { "验证码", "驗證碼", "安全码", "verificationcode", "securitycode", "onetimecode", "otp", "mfa", "2fa" };
+
+    private static bool IsLoginPassword(IntPtr root, AutomationElement.AutomationElementInformation p) {
+        if (p.IsPassword) return true;
+        if (p.ControlType != ControlType.Edit) return false;
+        var handle = new IntPtr(p.NativeWindowHandle);
+        return IsNativeEdit(root, handle) && (GetWindowLongW(handle, -16) & 0x0020) != 0;
+    }
+
+    public static void ExplorationLogin(long value, int pid, string started, string username, string password) {
+        var root = Validate(value, pid, started, false);
+        Restore(root);
+        SetForegroundWindow(root);
+        string missing = "";
+        for (int attempt = 0; attempt < 16; attempt++) {
+            var fields = new List<AutomationElement>();
+            var accounts = new List<AutomationElement>();
+            var passwords = new List<AutomationElement>();
+            var buttons = new List<AutomationElement>();
+            try {
+                foreach (var element in VisibleLoginControls(root, pid)) {
+                    var p = element.Current;
+                    if (IsLoginPassword(root, p)) { if (p.IsEnabled) passwords.Add(element); }
+                    else if (p.ControlType == ControlType.Edit && p.IsEnabled && !HasLoginName(p, LoginChallenges)) {
+                        fields.Add(element);
+                        if (HasLoginName(p, LoginAccounts)) accounts.Add(element);
+                    }
+                    object pattern;
+                    if (HasLoginName(p, LoginActions) && element.TryGetCurrentPattern(InvokePattern.Pattern, out pattern)) buttons.Add(element);
+                }
+            } catch (ElementNotAvailableException) {
+                missing = "登录界面仍在变化，无法定位登录控件。";
+                Thread.Sleep(250);
+                continue;
+            }
+            if (accounts.Count == 0 && fields.Count == 1) accounts = fields;
+            if (passwords.Count != 1) missing = "目标窗口需要有一个可识别的密码输入框。请切换到登录页。";
+            else if (accounts.Count != 1) missing = "找不到唯一的账号输入框。请切换到目标应用的登录页。";
+            else if (buttons.Count != 1) missing = "找不到唯一可操作的登录按钮。请切换到目标应用的登录页。";
+            else {
+                try {
+                    WriteEdit(root, accounts[0], username, false);
+                    WriteEdit(root, passwords[0], password, true);
+                    if (!buttons[0].Current.IsEnabled) throw new InvalidOperationException();
+                } catch (ElementNotAvailableException) {
+                    missing = "登录界面仍在变化，无法填写登录表单。";
+                    Thread.Sleep(250);
+                    continue;
+                } catch (Exception) {
+                    throw new InvalidOperationException("无法填写目标应用的登录表单。请检查登录控件是否可操作。");
+                }
+                try {
+                    InvokeButton(root, buttons[0]);
+                } catch (Exception) {
+                    throw new InvalidOperationException("无法提交目标应用的登录表单。请检查登录按钮是否可操作。");
+                }
+                return;
+            }
+            Thread.Sleep(250);
+        }
+        throw new InvalidOperationException(missing);
+    }
+
+    public static bool ExplorationLoginReady(long value, int pid, string started, string successControl) {
+        var root = Validate(value, pid, started, false);
+        try {
+            var visible = VisibleLoginControls(root, pid);
+            var useMarker = !String.IsNullOrWhiteSpace(successControl);
+            bool found = !useMarker && visible.Count > 1;
+            foreach (var element in visible) {
+                var p = element.Current;
+                if (IsLoginPassword(root, p) || (p.ControlType == ControlType.Edit && HasLoginName(p, LoginChallenges))) return false;
+                if (!useMarker) {
+                    object pattern;
+                    if (HasLoginName(p, LoginActions) && element.TryGetCurrentPattern(InvokePattern.Pattern, out pattern)) return false;
+                } else if (String.Equals(p.Name, successControl, StringComparison.OrdinalIgnoreCase) ||
+                    String.Equals(p.AutomationId, successControl, StringComparison.OrdinalIgnoreCase)) found = true;
+            }
+            return found;
+        } catch (ElementNotAvailableException) { return false; }
+    }
+
     public static void Action(long value, int pid, string started, string kind, string text, string selector, double x, double y, double toX, double toY, int delta) {
         var h = Validate(value, pid, started, kind == "text" && String.IsNullOrWhiteSpace(selector));
         if (kind == "invoke" || kind == "assert" || kind == "text") {
@@ -259,23 +400,7 @@ public static class WindowserDesktop {
                     throw new InvalidOperationException("请选择窗口内可编辑的文本框。");
                 if (String.IsNullOrWhiteSpace(selector) && GetForegroundWindow() != h)
                     throw new InvalidOperationException("目标失去焦点，请填写输入框的控件名称或 Automation ID。");
-                object valuePattern;
-                if (edit.TryGetCurrentPattern(ValuePattern.Pattern,out valuePattern)) {
-                    var editor = (ValuePattern)valuePattern;
-                    if (editor.Current.IsReadOnly) throw new InvalidOperationException("目标输入框为只读。");
-                    try { editor.SetValue(text); return; }
-                    catch (InvalidOperationException) { /* Try a standard Win32 edit control below. */ }
-                }
-                var control = new IntPtr(edit.Current.NativeWindowHandle);
-                var className = new StringBuilder(128);
-                if (control == IntPtr.Zero || !IsChild(h, control) || GetClassName(control, className, className.Capacity) == 0 ||
-                    !(String.Equals(className.ToString(), "Edit", StringComparison.OrdinalIgnoreCase) ||
-                    className.ToString().StartsWith("WindowsForms10.EDIT.", StringComparison.OrdinalIgnoreCase)) ||
-                    (GetWindowLongW(control, -16) & 0x0820) != 0)
-                    throw new InvalidOperationException("该输入框不支持可写的 Windows 文本操作。");
-                IntPtr result;
-                if (SendEditText(control, 0x000C, IntPtr.Zero, text, 2, 1200, out result) == IntPtr.Zero || result == IntPtr.Zero)
-                    throw new InvalidOperationException("该输入框拒绝设置文本。");
+                WriteEdit(h, edit, text, false);
                 return;
 
             }
@@ -292,11 +417,7 @@ public static class WindowserDesktop {
             if (matches.Count == 0) throw new InvalidOperationException("找不到可操作或可断言的控件：" + text);
             if (kind == "assert") return;
             if (matches.Count > 1) throw new InvalidOperationException("控件名称不唯一，请使用其 Automation ID。");
-            var buttonElement = matches[0];
-            try { ((InvokePattern)buttonElement.GetCurrentPattern(InvokePattern.Pattern)).Invoke(); }
-            catch (InvalidOperationException) {
-                if (!ClickNativeButton(h, new IntPtr(buttonElement.Current.NativeWindowHandle))) throw;
-            }
+            InvokeButton(h, matches[0]);
             return;
         }
         Restore(h);

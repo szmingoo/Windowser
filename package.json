@@ -1,7 +1,7 @@
 {
   "name": "windowser",
   "productName": "Windowser",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Windows 桌面应用测试工作台",
   "author": "Windowser",
   "license": "MIT",
@@ -11,7 +11,7 @@
     "start": "npm run build && electron .",
     "typecheck": "tsc --noEmit",
     "build:exe-xray": "node scripts/exe-xray/build.mjs",
-    "pack": "npm run build && npm run build:exe-xray && electron-builder --win nsis --x64 --publish never"
+    "pack": "npm run build:exe-xray && npm version patch --no-git-tag-version && npm run build && electron-builder --win nsis --x64 --publish never"
   },
   "dependencies": {
     "@midscene/core": "1.19.2",
@@ -56,7 +56,10 @@
       "prompts",
       "docker-compose.yml",
       "docker-compose.minio.yml",
-      { "from": ".electron-cache/exe-xray/bundle", "to": "tools/exe-xray" }
+      {
+        "from": ".electron-cache/exe-xray/bundle",
+        "to": "tools/exe-xray"
+      }
     ],
     "asarUnpack": [
       "**/*.node",

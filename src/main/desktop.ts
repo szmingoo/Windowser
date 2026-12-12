@@ -5,7 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import sharp from 'sharp';
-import type { DesktopApp, DesktopWindow, DesktopControl, Step, Sample, DesktopEvent, InstallerResult, BinaryScan, MsiMetadata } from '../shared/windows';
+import type { DesktopApp, DesktopWindow, DesktopControl, Step, Sample, DesktopEvent, InstallerResult, BinaryScan, MsiMetadata, ExplorationLogin } from '../shared/windows';
 
 type Registration = Omit<DesktopApp, 'id'> & { key: string; location: string };
 export type UninstallRegistration = Registration & { command: string };
@@ -27,13 +27,20 @@ export class Desktop {
   private known = new Map<string, Registration>();
   constructor(private helper: string, private directory: string) {}
 
-  private async invoke<T>(op: string, args = {}, signal?: AbortSignal, timeout = 25000): Promise<T> {
+  private async invoke<T>(op: string, args = {}, signal?: AbortSignal, timeout = 25000, input?: string): Promise<T> {
     const system = process.env.SystemRoot || 'C:\\Windows';
     const powershell = path.join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
     const request = Buffer.from(JSON.stringify({ op, ...args })).toString('base64');
+    const params = ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', this.helper, '-Request', request];
+    const options = { signal, timeout, windowsHide: true, maxBuffer: 8 * 1024 * 1024, encoding: 'utf8' as const };
     try {
-      const result = await exec(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', this.helper, '-Request', request], {
-        signal, timeout, windowsHide: true, maxBuffer: 8 * 1024 * 1024, encoding: 'utf8'
+      const result = input === undefined ? await exec(powershell, params, options) : await new Promise<{ stdout: string }>((resolve, reject) => {
+        const child = execFile(powershell, params, options, (error, stdout, stderr) => {
+          if (error) reject(Object.assign(error, { stderr }));
+          else resolve({ stdout });
+        });
+        child.stdin?.on('error', () => {}); // The exec callback reports early exits.
+        child.stdin?.end(input, 'utf8');
       });
       return JSON.parse(result.stdout.replace(/^\uFEFF/, '').trim());
     } catch (error) {
@@ -72,6 +79,37 @@ export class Desktop {
 
   inspect(target: DesktopWindow, signal?: AbortSignal) {
     return this.invoke<DesktopControl[]>('inspect', this.check(target), signal);
+  }
+
+  async loginForExploration(target: DesktopWindow, login: ExplorationLogin, signal: AbortSignal) {
+    const deadline = AbortSignal.timeout(35000);
+    const bounded = AbortSignal.any([deadline, signal]);
+    try {
+      await this.invoke<boolean>('explorationLogin', this.check(target), bounded, 15000,
+        JSON.stringify({ username: login.username, password: login.password }));
+      let readyHandle: number | undefined;
+      let readySince = 0;
+      while (true) {
+        const windows = (await this.windows(bounded)).filter(item => item.pid === target.pid && item.started === target.started);
+        const current = windows.find(item => item.handle === target.handle) ?? (windows.length === 1 ? windows[0] : undefined);
+        const ready = current && await this.invoke<boolean>('explorationLoginReady', {
+          ...this.check(current), successControl: login.successControl ?? ''
+        }, bounded).catch(error => {
+          bounded.throwIfAborted();
+          // A login window can be replaced between enumeration and inspection.
+          if (/目标窗口已关闭|元素不再可用|element not available/i.test(explain(error))) return false;
+          throw error;
+        });
+        if (!ready) readyHandle = undefined;
+        else if (readyHandle !== current.handle) { readyHandle = current.handle; readySince = Date.now(); }
+        else if (Date.now() - readySince >= 1400) return current;
+        await delay(500, undefined, { signal: bounded });
+      }
+    } catch (error) {
+      signal.throwIfAborted();
+      if (deadline.aborted) throw new Error('未能确认登录成功，探索未启动。请检查账号密码或填写登录成功控件。');
+      throw error;
+    }
   }
 
   async capture(target: DesktopWindow, signal?: AbortSignal) {

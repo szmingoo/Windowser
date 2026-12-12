@@ -120,6 +120,15 @@ export class DesktopJobs {
     if (!Number.isInteger(seconds) || seconds < 5 || seconds > 3600) throw new Error('时长须为 5–3600 秒。');
     if (this.list(mode).some(job => job.status === 'running')) throw new Error('已有同类任务正在运行。');
     if (mode !== 'performance' && this.inputBusy) throw new Error('有其他任务正在使用应用窗口。');
+    if (input.login !== undefined) {
+      const login = input.login;
+      if (mode !== 'exploration' || !login || typeof login.username !== 'string' || typeof login.password !== 'string' ||
+        login.username.length > 256 || login.password.length > 512 || /[\0\r\n]/.test(login.username + login.password) ||
+        (login.successControl !== undefined && (typeof login.successControl !== 'string' || login.successControl.length > 200))) {
+        throw new Error('探索登录参数无效。');
+      }
+      if (Boolean(login.username.trim()) !== Boolean(login.password)) throw new Error('请同时填写账号和密码。');
+    }
     const testar = mode === 'exploration' || (mode === 'stability' && input.engine === 'testar');
     const scripted = mode === 'replay' || (mode === 'stability' && !testar);
     const steps = scripted && input.script ? parseSteps(this.scripts.get(input.script).yaml) : [];
@@ -151,8 +160,16 @@ export class DesktopJobs {
     const until = Date.now() + input.seconds * 1000;
     let prior: RawSample | undefined;
     let status: Exclude<DesktopJob['status'], 'running'> = 'completed';
+    let explorationTarget = input.target;
     try {
-      if (tool) await this.testar(job, input, tool, signal);
+      if (input.login?.username.trim() && input.login.password) {
+        job.logs.push('正在登录目标应用。');
+        this.save(job);
+        explorationTarget = await this.desktop.loginForExploration(input.target, input.login, signal);
+        job.logs.push('已确认登录，开始探索。');
+        this.save(job);
+      }
+      if (tool) await this.testar(job, { ...input, target: explorationTarget, login: undefined }, tool, signal);
       while (!tool && Date.now() < until) {
         signal.throwIfAborted();
         const { raw, value } = await this.desktop.sample(input.target, prior, signal);
@@ -188,7 +205,7 @@ export class DesktopJobs {
       if (!signal.aborted) job.error = explain(error);
     }
     if (input.mode !== 'performance') {
-      try { job.events = await this.desktop.events(input.target, job.started); }
+      try { job.events = await this.desktop.events(explorationTarget, job.started); }
       catch (error) { job.logs.push('读取 Windows 应用程序事件失败 · ' + explain(error)); }
       if (job.events.some(event => [1000, 1002, 1026].includes(event.id)) && status === 'completed') {
         status = 'failed';
