@@ -26,7 +26,6 @@ import { DesktopJobs, Scripts, type CaseExecutionOptions } from './desktop-jobs'
 import { Binaries } from './binaries';
 import { BinDiff } from './bindiff';
 import { ExternalTools } from './external-tools';
-import { OnlineUpdates } from './online-updates';
 import { Uninstalls } from './uninstalls';
 import type { LmStudioDeployProgress, ModelKind, WorkspaceModel } from '../shared/model-config';
 import type { AppState, Run, Settings, TestCase } from '../shared/types';
@@ -46,7 +45,6 @@ let scripts: Scripts;
 let binaries: Binaries;
 let externalTools: ExternalTools;
 let binDiff: BinDiff;
-let onlineUpdates: OnlineUpdates;
 let uninstalls: Uninstalls;
 let generation: AbortController | undefined;
 let databaseChanging = false;
@@ -179,7 +177,7 @@ function registerWindows() {
   }
 
   async function installationAction<T>(run: () => Promise<T>) {
-    if (installationBusy || onlineUpdates.running || uninstalls.running) throw new Error('已有安装、卸载或在线更新操作正在进行，请稍后重试。');
+    if (installationBusy || uninstalls.running) throw new Error('已有安装、卸载或复检操作正在进行，请稍后重试。');
     installationBusy = true;
     try { return await run(); }
     finally { installationBusy = false; }
@@ -254,16 +252,6 @@ function registerWindows() {
   windows('desktopUninstallReport', async id => {
     const content = uninstalls.html(id);
     await saveExport('下载卸载报告', '卸载报告-' + id.slice(0, 8) + '.html', 'html', content);
-  });
-  windows('desktopStartOnlineUpdate', async input => {
-    if (installationBusy || uninstalls.running) throw new Error('安装、卸载或复检正在进行，请稍后重试。');
-    return onlineUpdates.start(input);
-  });
-  windows('desktopOnlineUpdates', async () => onlineUpdates.list());
-  windows('desktopStopOnlineUpdate', id => onlineUpdates.stop(id));
-  windows('desktopOnlineUpdateReport', async id => {
-    const html = onlineUpdates.report(id);
-    await saveExport('导出在线更新报告', '在线更新-' + id.slice(0, 8) + '.html', 'html', html);
   });
   windows('desktopSecurityList', async () => binaries.list());
   windows('desktopSecurity', async supplement => {
@@ -568,7 +556,6 @@ else {
     const xrayDirectory = app.isPackaged ? path.join(resources, 'tools', 'exe-xray') : path.join(resources, '.electron-cache', 'exe-xray', 'bundle');
     externalTools = new ExternalTools(dir, path.join(xrayDirectory, 'exe-xray.exe'));
     jobs = new DesktopJobs(path.join(dir, 'windows-jobs'), desktop, scripts, externalTools);
-    onlineUpdates = new OnlineUpdates(path.join(dir, 'online-updates'), desktop, jobs, scripts, file => shell.openPath(file));
     uninstalls = new Uninstalls(path.join(dir, 'uninstall-reports'), desktop, jobs, file => shell.openPath(file));
     binaries = new Binaries(path.join(dir, 'binaries'), desktop, externalTools);
     binDiff = new BinDiff(path.join(dir, 'bindiff'), externalTools);
@@ -587,7 +574,7 @@ else {
       catch { /* The configuration page surfaces connection errors. */ }
     });
   }).catch(error => { dialog.showErrorBox('Windowser 启动失败', explain(error)); app.quit(); });
-  app.on('before-quit', () => { onlineUpdates?.shutdown(); uninstalls?.shutdown(); jobs?.shutdown(); generation?.abort(); });
+  app.on('before-quit', () => { uninstalls?.shutdown(); jobs?.shutdown(); generation?.abort(); });
   app.on('window-all-closed', () => app.quit());
 }
 

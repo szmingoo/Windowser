@@ -1,5 +1,4 @@
 import type { Run, VisualComparison, VisualImage } from './types';
-import type { OnlineUpdateInput, OnlineUpdateRun } from './online-update';
 import type { UninstallReport } from './uninstall';
 
 export interface DesktopWindow { handle: number; pid: number; title: string; path: string; started: string }
@@ -98,10 +97,6 @@ export interface WindowsApi {
   desktopUninstallReports(): Promise<UninstallReport[]>;
   desktopRecheckUninstall(id: string): Promise<UninstallReport>;
   desktopUninstallReport(id: string): Promise<void>;
-  desktopStartOnlineUpdate(input: OnlineUpdateInput): Promise<OnlineUpdateRun>;
-  desktopOnlineUpdates(): Promise<OnlineUpdateRun[]>;
-  desktopStopOnlineUpdate(id: string): Promise<void>;
-  desktopOnlineUpdateReport(id: string): Promise<void>;
   desktopSecurity(supplement?: boolean): Promise<BinaryScan | null>;
   desktopTools(): Promise<ExternalToolState>;
   desktopChooseTool(tool: ExternalTool): Promise<ExternalToolState | null>;

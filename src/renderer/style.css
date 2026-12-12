@@ -70,13 +70,6 @@
 .installation-results h2{font-size:14px;overflow-wrap:anywhere}
 .installation-results ul{padding:0;list-style:none}
 .installation-results li{display:flex;align-items:baseline;justify-content:space-between;gap:12px;border-top:1px solid var(--border);padding:10px 0;font-size:12px;overflow-wrap:anywhere}
-.online-update{margin-top:20px}
-.online-update>header{flex-wrap:wrap;align-items:center}
-.online-update>header>.button{margin-left:auto}
-.online-update-checks th[scope=row]{background:transparent;color:inherit;font-weight:500}
-.online-update-checks td:last-child{overflow-wrap:anywhere}
-.online-update-hint{margin:0 0 16px;font-size:12px;color:#6b577c}
-#online-update-form summary{cursor:pointer;font-size:13px;color:#69508b}
 .package-picker{position:relative;min-width:0}
 .package-picker-input{position:relative}
 .package-picker-input input{padding-right:34px}

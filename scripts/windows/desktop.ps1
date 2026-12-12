@@ -2,7 +2,7 @@
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 $q = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($Request)) | ConvertFrom-Json
-if ($q.op -in @('windows','inspect','capture','action','closeWindow')) {
+if ($q.op -in @('windows','inspect','capture','action')) {
 Add-Type -AssemblyName System.Drawing,UIAutomationClient,UIAutomationTypes,WindowsBase
 $refs = @('System.dll','System.Core.dll')
 $refs += [Drawing.Bitmap].Assembly.Location
@@ -153,20 +153,6 @@ $result = switch ($q.op) {
   'uninstallAudit' { UninstallAudit }
   'windows' { @([WindowserDesktop]::Windows()) }
   'inspect' { [WindowserDesktop]::Inspect([long]$q.handle,[int]$q.pid,[string]$q.started,[bool]$q.focus) }
-  'closeWindow' { [WindowserDesktop]::CloseWindow([long]$q.handle,[int]$q.pid,[string]$q.started); $true }
-  'processAlive' {
-    $p = Get-Process -Id $q.pid -ErrorAction SilentlyContinue
-    if (!$p) { $false }
-    else {
-      try { $p.StartTime.ToUniversalTime().Ticks.ToString() -eq $q.started }
-      catch { if ($p.HasExited) { $false } else { throw } }
-    }
-  }
-  'version' {
-    $p = Get-Process -Id $q.pid
-    if ($p.StartTime.ToUniversalTime().Ticks.ToString() -ne $q.started) { throw '应用进程已退出。' }
-    [string][Diagnostics.FileVersionInfo]::GetVersionInfo($p.MainModule.FileName).FileVersion
-  }
   'capture' { [WindowserDesktop]::Capture([long]$q.handle,[int]$q.pid,[string]$q.started,[string]$q.file) }
   'action' { [WindowserDesktop]::Action([long]$q.handle,[int]$q.pid,[string]$q.started,[string]$q.kind,[string]$q.text,[string]$q.selector,[double]$q.x,[double]$q.y,[double]$q.toX,[double]$q.toY,[int]$q.delta); $true }
   'signature' { Signature }

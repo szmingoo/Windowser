@@ -74,18 +74,6 @@ export class Desktop {
     return this.invoke<DesktopControl[]>('inspect', this.check(target), signal);
   }
 
-  fileVersion(target: DesktopWindow, signal: AbortSignal) {
-    return this.invoke<string>('version', this.check(target), signal);
-  }
-
-  processAlive(target: DesktopWindow, signal: AbortSignal) {
-    return this.invoke<boolean>('processAlive', this.check(target), signal);
-  }
-
-  closeWindow(target: DesktopWindow, signal: AbortSignal) {
-    return this.invoke<boolean>('closeWindow', this.check(target), signal);
-  }
-
   async capture(target: DesktopWindow, signal?: AbortSignal) {
     const file = path.join(this.directory, randomUUID() + '.png');
     try {

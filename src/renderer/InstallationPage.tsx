@@ -1,9 +1,7 @@
 import { useState } from 'react';
 import { Check, Download, Loader2, Monitor, Upload } from 'lucide-react';
 import type { InstallerPackage, InstallerResult } from '../shared/windows';
-import type { OnlineUpdateRun } from '../shared/online-update';
-import { OnlineUpdateCard } from './OnlineUpdateCard';
-import { api, errorText, Heading, type Notice, usePoll } from './windows-ui';
+import { api, errorText, Heading, type Notice } from './windows-ui';
 
 type Action = 'file' | 'install';
 type Operation = { title: string; message: string; tone: 'success' | 'error' | 'pending' };
@@ -25,8 +23,6 @@ export function InstallationPage({ notice }: { notice: Notice }) {
   const [busy, setBusy] = useState<Action>();
   const [error, setError] = useState('');
   const [result, setResult] = useState<Operation>();
-  const [onlineUpdates, setOnlineUpdates] = useState<OnlineUpdateRun[]>([]);
-  const onlineRunning = onlineUpdates.some(item => item.status === 'running');
 
   async function perform(action: Action, run: () => Promise<void>) {
     setBusy(action);
@@ -42,10 +38,8 @@ export function InstallationPage({ notice }: { notice: Notice }) {
     notice(next.message, next.tone === 'error');
   }
 
-  usePoll(api.desktopOnlineUpdates, setOnlineUpdates, notice, 'installation-online-updates', 1000);
-
   return <>
-    <Heading title="安装升级" description="安装 EXE 或 MSI、覆盖升级，或验收应用内在线更新。"/>
+    <Heading title="安装升级" description="在本机运行 EXE 或 MSI 安装包，进行安装或覆盖升级。"/>
     <section className="config-card installation-device">
       <header><div><h2 id="installation-target">可用安装目标</h2><p>已选 {selected ? 1 : 0} 台</p></div></header>
       <fieldset className="installation-targets" aria-labelledby="installation-target" disabled={!!busy}>
@@ -68,7 +62,7 @@ export function InstallationPage({ notice }: { notice: Notice }) {
             if (packageFile) setInstaller(packageFile);
           })}>{busy === 'file' ? <Loader2 size={15} className="spin"/> : <Upload size={15}/>}选择 EXE / MSI</button>
         </div>
-        <footer><button className="button primary" disabled={!!busy || onlineRunning || !selected || !installer} onClick={() => installer && void perform('install', async () => {
+        <footer><button className="button primary" disabled={!!busy || !selected || !installer} onClick={() => installer && void perform('install', async () => {
           finish('安装升级 · ' + installer.name, await api.desktopInstallSelected(installer.id));
         })}>{busy === 'install' ? <Loader2 size={15} className="spin"/> : <Download size={15}/>}安装升级</button></footer>
     </section>
@@ -76,7 +70,5 @@ export function InstallationPage({ notice }: { notice: Notice }) {
       <h2>{result.title}</h2><ul><li><span>本机 Windows · 当前计算机</span>
         <span className={result.tone === 'pending' ? '' : result.tone + '-text'}>{result.message}</span></li></ul>
     </section>}
-    <OnlineUpdateCard notice={notice} disabled={!selected || Boolean(busy)} records={onlineUpdates}
-      onStarted={run => setOnlineUpdates(previous => [run, ...previous.filter(item => item.id !== run.id)])}/>
   </>;
 }

@@ -101,11 +101,6 @@ public static class WindowserDesktop {
         }
         return h;
     }
-    public static void CloseWindow(long value, int pid, string started) {
-        var h = Validate(value, pid, started, false);
-        if (!PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero))
-            throw new InvalidOperationException("无法向目标窗口发送正常关闭请求。");
-    }
     private static Rectangle ClientArea(IntPtr h) {
         Rect r;
         var p = new Point();
